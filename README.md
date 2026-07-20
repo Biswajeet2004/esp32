@@ -1,65 +1,89 @@
-# ESP32 LED Blink — Embedded C
+# ESP32 FreeRTOS System Controller
 
-A minimal ESP32 project written in C using the official ESP-IDF framework. It configures a GPIO as an output, flashes an LED continuously, and prints the current LED state to the serial monitor.
+A resume-ready embedded C project for ESP32 using ESP-IDF. It combines interrupt-driven input, FreeRTOS tasks, a queue, a software timer, non-volatile storage, GPIO control, and a UART command shell in one understandable firmware application.
 
-## What this demonstrates
+## Features
 
-- ESP-IDF project structure
-- GPIO output configuration
-- FreeRTOS task delays
-- Error handling and serial logging
-- Build-time configuration through `menuconfig`
+- Three LED modes: `OFF`, `ON`, and `BLINK`
+- BOOT-button interrupt with software debouncing
+- Thread-safe event queue between interrupt, timer, console, and controller
+- UART commands for live control and diagnostics
+- Blink period configurable from 100 ms to 60 seconds
+- Settings preserved across resets using NVS flash
+- Runtime status including free heap memory
+- GPIO and timing options available through `menuconfig`
+
+## Architecture
+
+```text
+Button ISR ───────┐
+                  ├──> FreeRTOS event queue ──> Controller task ──> GPIO + NVS
+Software timer ───┤
+UART console task ┘
+```
+
+Only the controller task owns and changes application state. Other execution contexts send small events, avoiding shared-state races and keeping the interrupt handler short.
 
 ## Hardware
 
 - ESP32 development board
 - USB data cable
-- Built-in LED, or an external LED with a 220–330 ohm resistor
+- Built-in LED and BOOT button, or external equivalents
 
-The default LED pin is GPIO 2. Check your board documentation because some models use a different pin. For an external LED, connect its anode to the configured GPIO through a resistor and its cathode to GND.
+Defaults are LED GPIO 2 and active-low button GPIO 0. Verify your board pinout before wiring external components. Avoid holding GPIO 0 during reset because it is a boot-strapping pin.
 
-## Build and run
+## Build and flash
 
-Install [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html), then open an ESP-IDF terminal and run:
+Install ESP-IDF, open an ESP-IDF terminal, and run:
 
 ```sh
 idf.py set-target esp32
+idf.py menuconfig
 idf.py build
 idf.py -p COM3 flash monitor
 ```
 
-Replace `COM3` with your board's serial port. On Linux it may be `/dev/ttyUSB0`. Press `Ctrl+]` to exit the monitor.
+Replace `COM3` with your serial port. Open **Resume Project Configuration** in `menuconfig` to select pins and default timings. Press `Ctrl+]` to exit the monitor.
 
-To change the LED pin or blink period, run `idf.py menuconfig` and open **ESP32 Blink Configuration**.
-
-## How it works
-
-ESP-IDF calls `app_main()` when the device starts. The program configures the selected GPIO as a digital output. Its loop then:
-
-1. Inverts the LED state.
-2. Writes that state using `gpio_set_level()`.
-3. Logs `LED ON` or `LED OFF` over serial.
-4. suspends the task for half a blink period using `vTaskDelay()`.
-
-Two transitions form one full blink period. FreeRTOS delays let other system tasks run instead of wasting CPU time in a busy loop. `ESP_ERROR_CHECK()` stops with diagnostic output if a GPIO operation fails.
-
-## Structure
+## UART commands
 
 ```text
-esp32/
-├── CMakeLists.txt
-├── sdkconfig.defaults
-├── README.md
-└── main/
-    ├── CMakeLists.txt
-    ├── Kconfig.projbuild
-    └── main.c
+status
+mode off
+mode on
+mode blink
+period 500
+help
 ```
 
-## Next ideas
+Pressing the button cycles through `OFF → ON → BLINK`. Mode and period survive power cycles.
 
-- Add a push button
-- Control LED brightness with PWM
-- Read a temperature sensor
-- Send data over Wi-Fi or MQTT
-- Add multiple FreeRTOS tasks and a message queue
+## Engineering concepts demonstrated
+
+| Concept | Implementation |
+|---|---|
+| Interrupt safety | ISR performs no blocking work and sends an event with `xQueueSendFromISR()` |
+| Concurrency | Tasks communicate through a typed FreeRTOS queue |
+| State ownership | One controller task owns all mutable application state |
+| Timing | A FreeRTOS software timer generates blink events |
+| Debouncing | Controller delays briefly, then confirms the pin remains active |
+| Persistence | NVS stores validated mode and timing values |
+| Diagnostics | UART status reports state and remaining heap |
+| Defensive programming | Range checks, queue checks, assertions, and ESP-IDF error handling |
+
+## Documentation
+
+- [Architecture and interview notes](docs/ARCHITECTURE.md)
+- [Source walkthrough](docs/SOURCE_WALKTHROUGH.md)
+
+## Resume description
+
+> Developed an event-driven ESP32 firmware controller in embedded C using ESP-IDF and FreeRTOS; implemented GPIO interrupts, debouncing, queue-based inter-task communication, software timers, UART CLI diagnostics, and NVS configuration persistence.
+
+## Possible extensions
+
+- Add unit tests for command parsing and state transitions
+- Add watchdog recovery and fault counters
+- Replace LED output with a relay or motor-driver abstraction
+- Publish telemetry through Wi-Fi and MQTT
+- Add ADC sensor sampling with filtering
