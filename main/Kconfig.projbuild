@@ -1,0 +1,18 @@
+menu "ESP32 Blink Configuration"
+
+config BLINK_GPIO
+    int "LED GPIO number"
+    default 2
+    range 0 48
+    help
+        GPIO connected to the LED. GPIO 2 is common on classic ESP32 boards,
+        but your board may use a different pin.
+
+config BLINK_PERIOD_MS
+    int "Blink period in milliseconds"
+    default 1000
+    range 100 60000
+    help
+        Total time for one LED on/off cycle.
+
+endmenu
